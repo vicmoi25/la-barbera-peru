@@ -3,16 +3,56 @@
   'use strict';
 
   const WA_NUMBER = '51978743281';
-  const WA_DEFAULT = 'Hola La Barbera, quiero agendar una cita.';
+  const WA_DEFAULT = 'Hola La Barbera, quiero agendar una cita.\n• Servicio: ';
+  /* Lo que el salón necesita para responder con precio y horario, al final de cada mensaje */
+  const WA_TAIL = '\n• Día y hora que prefiero (lun a sáb, 10–21 h): \nLes envío por aquí una foto de mi cabello actual.';
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const waURL = (text) => `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(text)}`;
 
   /* ---------- enlaces de WhatsApp con mensaje listo ---------- */
   document.querySelectorAll('[data-wa]').forEach((a) => {
-    a.href = waURL(a.dataset.wa || WA_DEFAULT);
+    const base = a.dataset.wa || WA_DEFAULT;
+    /* «Enviar mi referencia» ya pide la foto: no se repite */
+    a.href = waURL(/referencia/i.test(base) ? base + '\n• Día y hora que prefiero (lun a sáb, 10–21 h): ' : base + WA_TAIL);
     a.target = '_blank';
     a.rel = 'noopener';
   });
+
+  /* ---------- Servicios: marcar varios y cotizarlos en un solo mensaje ---------- */
+  const bar = document.querySelector('[data-quote-bar]');
+  if (bar) {
+    const picked = new Set();
+    const rows = [...document.querySelectorAll('.board__row')];
+    const send = bar.querySelector('[data-quote-send]');
+    const paint = () => {
+      const list = rows.filter((r) => picked.has(r)).map((r) => r.querySelector('h3').textContent.trim());
+      bar.hidden = list.length === 0;
+      document.documentElement.classList.toggle('has-quote', list.length > 0);
+      bar.querySelector('[data-quote-count]').textContent = list.length;
+      bar.querySelector('[data-quote-label]').textContent = list.length === 1 ? 'servicio marcado' : 'servicios marcados';
+      const msg = 'Hola La Barbera, quiero cotizar y agendar:\n' + list.map((n) => '• ' + n).join('\n') +
+        '\n• Largo de mi cabello (corto / medio / largo): ' + WA_TAIL + '\n¿Cuánto sería y qué horarios tienen libres?';
+      send.href = waURL(msg);
+    };
+    rows.forEach((row) => {
+      const link = row.querySelector('.board__quote');
+      if (!link) return;
+      const name = row.querySelector('h3').textContent.trim();
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'board__pick';
+      b.setAttribute('aria-pressed', 'false');
+      b.setAttribute('aria-label', 'Marcar ' + name + ' para cotizar');
+      b.textContent = /asesor/i.test(name) ? 'Sumar asesoría' : 'Agregar';
+      b.addEventListener('click', () => {
+        const on = !picked.has(row);
+        on ? picked.add(row) : picked.delete(row);
+        b.setAttribute('aria-pressed', String(on));
+        paint();
+      });
+      link.replaceWith(b);
+    });
+    paint();
+  }
 
   /* ---------- fotos: carga diferida y, con el navegador libre, precarga del resto ---------- */
   window.addEventListener('load', () => {
